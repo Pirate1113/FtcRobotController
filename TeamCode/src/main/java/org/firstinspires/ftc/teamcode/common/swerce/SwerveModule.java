@@ -10,11 +10,15 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.common.hardware.AbsoluteAnalogEncoder;
 
 import com.acmerobotics.dashboard.config.Config;
+import com.seattlesolvers.solverslib.hardware.motors.Motor;
 
 import dev.nextftc.control.ControlSystem;
 import dev.nextftc.control.KineticState;
 import dev.nextftc.control.feedback.AngleType;
+import dev.nextftc.control.feedback.FeedbackType;
 import dev.nextftc.control.feedback.PIDCoefficients;
+import dev.nextftc.control.feedback.PIDController;
+import dev.nextftc.control.feedback.PIDElement;
 import dev.nextftc.hardware.impl.CRServoEx;
 import dev.nextftc.core.units.Angle;
 import dev.nextftc.hardware.impl.FeedbackCRServoEx;
@@ -46,6 +50,7 @@ public class SwerveModule{
     PIDCoefficients pidValues;
     double K_STATIC;
     public ControlSystem pid;
+    public PIDElement controller;
 
     private DcMotorEx drive;
     private CRServoEx axon;
@@ -63,7 +68,7 @@ public class SwerveModule{
      @param analogReverse is the enc reversed>
      @param PIDK an array of the PIDK values
      */
-    public SwerveModule(String n, DcMotorEx m, CRServo s, AnalogInput e, double eOffset, boolean servoReverse, boolean analogReverse, double[] PIDK){
+    public SwerveModule(String n, DcMotorEx m, CRServo s, AnalogInput e, double eOffset, boolean servoReverse, boolean motorReverse, boolean analogReverse, double[] PIDK){
         this.name = n;
 
         this.drive = m;
@@ -81,6 +86,7 @@ public class SwerveModule{
                 .build();
 
         if(servoReverse) this.axon.getServo().setDirection(CRServo.Direction.REVERSE);
+        if(motorReverse) this.drive.setDirection(DcMotorSimple.Direction.REVERSE);
         if(analogReverse) this.enc.setInverted(true);
 
         axon.setPower(1);
@@ -94,6 +100,7 @@ public class SwerveModule{
     } // this comes out [-pi, pi)
 
     public void rotateTo(double tar){
+
         this.target = Angle.Companion.wrapAnglePiToPi(tar);
 
         this.error = Angle.Companion.wrapAnglePiToPi(target-current);
@@ -107,18 +114,6 @@ public class SwerveModule{
         error = Angle.Companion.wrapAnglePiToPi(target - current);
 
         pid.setGoal(new KineticState(target));
-
-//        double currentTimeStamp = (double) System.nanoTime() / 1E9;
-//        if (lastTimeStamp == 0) lastTimeStamp = currentTimeStamp;
-//        period = currentTimeStamp - lastTimeStamp;
-//        lastTimeStamp = currentTimeStamp;
-//
-//        //calculating velocity for use in D term
-//        if (Math.abs(period) > 1E-6) {
-//            velocity = (current - lastCurrent) / period;
-//        } else {
-//            velocity = 0;
-//        }
 
         velocity = ax3on.getVelocity();
 
@@ -136,13 +131,13 @@ public class SwerveModule{
 
     public void getTelemetry(Telemetry telemetry){
         telemetry.addData("", name);
-        telemetry.addData("Target", target);
-        telemetry.addData("Current", current);
-        telemetry.addData("Error", error);
-        telemetry.addData("Power", power);
-        telemetry.addData("Rot vel", velocity);
-        telemetry.addData("Wheel Flipped", wheelFlipped);
-        telemetry.addData("Drive power", wheelVel);
+        telemetry.addData(name + " Target", target);
+        telemetry.addData(name + "Current", current);
+        telemetry.addData(name + "Error", error);
+        telemetry.addData(name + "Power", power);
+        telemetry.addData(name + "Rot vel", velocity);
+        telemetry.addData(name + "Wheel Flipped", wheelFlipped);
+        telemetry.addData(name + "Drive power", wheelVel);
     }
 
 }

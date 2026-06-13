@@ -1,4 +1,5 @@
 package org.firstinspires.ftc.teamcode.common.swerce;
+import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 
 import static java.lang.Math.atan2;
 import static java.lang.Math.hypot;
@@ -15,6 +16,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit;
+import org.firstinspires.ftc.teamcode.common.RobotConstants;
 import org.firstinspires.ftc.teamcode.common.hardware.GoBildaPinpointDriver;
 
 import dev.nextftc.control.ControlSystem;
@@ -53,10 +55,9 @@ public class SwerveDrivetrain implements Subsystem {
 
     private double startingAngle = 0;
     private static final double CACHE_TOLERANCE = 0.05;
-
     public static double[][] PIDKVal = {
             {0.6, 0 ,0.02, 0}, // fL
-            {0.6, 0 ,0.02, 0}, // fR
+            {0.3, 0 ,0.02, 0}, // fR
             {0.6, 0 ,0.02, 0}, // bR
             {0.6, 0 ,0.02, 0}  // bL
     };
@@ -81,30 +82,27 @@ public class SwerveDrivetrain implements Subsystem {
                 ActiveOpMode.hardwareMap().get(DcMotorEx.class, "fr_motor"),
                 ActiveOpMode.hardwareMap().get(CRServo.class, "fr_rotation"),
                 ActiveOpMode.hardwareMap().get(AnalogInput.class, "fr_absolute"),
-                4.22, false, true, PIDKVal[0]);
+                4.22, false, false, true, PIDKVal[0]);
 
         bR = new SwerveModule("backRight",
                 ActiveOpMode.hardwareMap().get(DcMotorEx.class, "br_motor"),
                 ActiveOpMode.hardwareMap().get(CRServo.class, "br_rotation"),
                 ActiveOpMode.hardwareMap().get(AnalogInput.class, "br_absolute"),
-                6.01, false, true, PIDKVal[1]);
+                6.01, false, false, true, PIDKVal[1]);
 
         bL = new SwerveModule("backLeft",
                 ActiveOpMode.hardwareMap().get(DcMotorEx.class, "bl_motor"),
                 ActiveOpMode.hardwareMap().get(CRServo.class, "bl_rotation"),
                 ActiveOpMode.hardwareMap().get(AnalogInput.class, "bl_absolute"),
-                1.47, false, true, PIDKVal[2]);
+                1.47, false, true, true, PIDKVal[2]);
 
         fL = new SwerveModule("frontLeft",
                 ActiveOpMode.hardwareMap().get(DcMotorEx.class, "fl_motor"),
                 ActiveOpMode.hardwareMap().get(CRServo.class, "fl_rotation"),
                 ActiveOpMode.hardwareMap().get(AnalogInput.class, "fl_absolute"),
-                6.12, false, true, PIDKVal[3]);
+                6.12, false, true, true, PIDKVal[3]);
 
         swerveModules = new SwerveModule[]{fL, fR, bR, bL};
-
-        dashboard = FtcDashboard.getInstance();
-        dashboardTelemetry = dashboard.getTelemetry();
 
 //        for (SwerveModule m : swerveModules) {
 //            m.rotateTo(startingAngle);
@@ -171,7 +169,7 @@ public class SwerveDrivetrain implements Subsystem {
 //
 //        double headingPower = headingPID.calculate(new KineticState(currentHeading, headingVeloicty));
 
-        Pose drivePose = new Pose(power, 0, 0);
+        Pose drivePose = new Pose(0, power, 0);
 
         double x = drivePose.getX(), y = drivePose.getY(), head = drivePose.getHeading();
 
@@ -191,10 +189,57 @@ public class SwerveDrivetrain implements Subsystem {
         for(int i = 0; i<swerveModules.length; i++){
             swerveModules[i].rotateTo(angles[i]);
             swerveModules[i].write(wheelSpeeds[i]*MAX_SPEED);
-            swerveModules[i].getTelemetry(dashboardTelemetry);
         }
 
     }
+
+    // Target pose
+    private double targetX, targetY, targetHeading;
+    private double targetPower;
+
+    public void setTargetPose(double dx, double dy, double dHeading, double power) {
+        targetX = dx;
+        targetY = dy;
+        targetHeading = dHeading;
+        targetPower = power;
+    }
+
+    public boolean isAtTargetPose(double posTolerance, double headingTolerance) {
+        double xError = Math.abs(targetX - rawPose.getX());
+        double yError = Math.abs(targetY - rawPose.getY());
+        double headingError = Math.abs(targetHeading - odo.getHeading());
+
+        return xError <= posTolerance && yError <= posTolerance && headingError <= headingTolerance;
+    }
+
+    public void moveToTargetPose() {
+        // Compute relative Pose vector
+        Pose targetPose = new Pose(targetX - rawPose.getX(), targetY - rawPose.getY(), targetHeading - odo.getHeading());
+        Pose rotatedPose = targetPose.rotate(odo.getHeading(), false);
+
+        double x = rotatedPose.getX();
+        double y = rotatedPose.getY();
+        double head = rotatedPose.getHeading();
+
+        double a = x - head * (WB / R);
+        double b = x + head * (WB / R);
+        double c = y - head * (TW / R);
+        double d = y + head * (TW / R);
+
+        wheelSpeeds = new double[]{Math.hypot(b, c), Math.hypot(b, d), Math.hypot(a, d), Math.hypot(a, c)};
+        angles = new double[]{Math.atan2(b, c), Math.atan2(b, d), Math.atan2(a, d), Math.atan2(a, c)};
+
+        double max = Math.max(Math.max(wheelSpeeds[0], wheelSpeeds[1]), Math.max(wheelSpeeds[2], wheelSpeeds[3]));
+        if (max > 1.0) {
+            for (int i = 0; i < 4; i++) wheelSpeeds[i] /= max;
+        }
+
+        for (int i = 0; i < swerveModules.length; i++) {
+            swerveModules[i].rotateTo(angles[i]);
+            swerveModules[i].write(wheelSpeeds[i] * targetPower * MAX_SPEED);
+        }
+    }
+
 
     public void stop() {
         for (SwerveModule m : swerveModules) {
